@@ -237,6 +237,9 @@ body.cap{font-size:16px}
 .paper[data-lay="grid"] .wd{border-radius:0;border:1px solid var(--brand);border-inline-start:1px solid var(--brand);background:#fff}
 .paper[data-lay="grid"] .ft div{border:1px solid var(--brand);height:70px;padding:6px}
 .paper[data-lay="grid"] .ty{background:var(--brand);color:#fff}
+
+#bp{display:none}.pfb{}
+@media print{body.bp .wrap{display:none!important}body.bp #bp{display:block}#bp .bpg{break-after:page}#bp .bpg:last-child{break-after:auto}#bp .paper{margin:0}}
 /* ===== تصاميم المستند (لكل شركة تصميمها) ===== */
 #layr button{padding:3px 12px;font-size:12px}#layr button.on{background:var(--brand);color:#fff}
 .paper[data-lay="modern"]{border-radius:6px;border-top:8px solid var(--brand)}
@@ -569,7 +572,7 @@ const ui=()=>{const t=S.type||'q',sub=S.sub,isL=t==='l',p=t==='p',dr=t==='d'||t=
   $('#sg1').textContent='توقيع الشركة';$('#sg2').textContent=sub==='cash'?'توقيع المستلم':sub==='auth'?'توقيع المفوَّض إليه':'التوقيع';
  }
  cls();who()};
-const tabs=()=>`<div class="tabs">${[['all','الكل'],['q','عروض الأسعار'],['p','الفواتير المبدئية'],['d','إذن تسليم'],['r','إذن استلام'],['l','خطابات']].map(([k,t])=>`<button class="${flt===k?'':'g'}" data-flt="${k}">${t}</button>`).join('')}</div><input id="pq" placeholder="بحث بالاسم أو رقم المستند…" value="${esc(pqv)}">`;
+const tabs=(na)=>`<div class="tabs">${[['all','الكل'],['q','عروض الأسعار'],['p','الفواتير المبدئية'],['d','إذن تسليم'],['r','إذن استلام'],['l','خطابات'],['arch','📦 الأرشيف'+(na?' ('+na+')':'')]].map(([k,t])=>`<button class="${flt===k?'':'g'}" data-flt="${k}">${t}</button>`).join('')}</div><input id="pq" placeholder="بحث بالاسم أو رقم المستند…" value="${esc(pqv)}">`;
 const clients=()=>{let c=ls.get(CL,null);if(!c){c=[];ls.get(L,[]).forEach(q=>{const n=((q.cl&&q.cl.name)||'').trim();if(n&&!c.some(x=>x.name===n))c.push({name:n,phone:q.cl.phone||''})});ls.set(CL,c)}return c};
 const cls=()=>{const sp=S&&S.type==='r';$('#cls').innerHTML=clients().filter(c=>(c.kind==='s')===!!sp).map(c=>`<option value="${esc(c.name)}">`).join('')};
 const keepClient=()=>{const n=S.cl.name.trim();if(!n)return;const c=clients(),x=c.find(k=>cid(k.name)===cid(n));
@@ -644,12 +647,45 @@ const mk=(t,sub)=>{
  save();const n=blank(t,sub),o=S;n.co=JSON.parse(JSON.stringify(o.co));n.st=JSON.parse(JSON.stringify(o.st));if(t===o.type)n.terms=o.terms;else if(SET&&SET.terms&&SET.terms[t])n.terms=SET.terms[t];n.br=JSON.parse(JSON.stringify(o.br||n.br));if(SET)fromSet(n,SET);n.vat=o.vat;n.cur=o.cur;
  load(n);ls.set(K,S);$('#panel').classList.remove('on');scrollTo(0,0);
 };
+let selMode=false;const SEL=new Set();
+const vis=q=>{const arch=flt==='arch';if(arch?!q.done:q.done)return false;if(!arch&&flt!=='all'&&(q.type||'q')!==flt)return false;return !pqv||((q.cl.name||'')+' '+q.no+' '+(q.cl.proj||'')+' '+((q.lt&&q.lt.to)||'')).toLowerCase().includes(pqv.toLowerCase())};
 function list(){
- const l=ls.get(L,[]),p=$('#panel');
+ const l=ls.get(L,[]),p=$('#panel'),arch=flt==='arch';
  const dispName=q=>q.type==='l'?((q.lt&&q.lt.to)||'بدون اسم'):(q.cl.name||'بدون اسم عميل');
  const summary=q=>q.type==='l'?(q.sub==='cash'?(fmt((q.lt&&q.lt.amt)||0)+' '+esc(q.cur)):(LTYs[q.sub]||'خطاب')):(q.type==='d'||q.type==='r')?q.items.length+' بند':fmt(totals(q).t)+' '+esc(q.cur);
- p.innerHTML='<div class="dbh"><b>عروضي وفواتيري</b><button class="g" id="pnx">إغلاق ✕</button></div>'+tabs()+(l.length?l.map((q,i)=>(flt==='all'||(q.type||'q')===flt)&&(!pqv||((q.cl.name||'')+' '+q.no+' '+(q.cl.proj||'')+' '+((q.lt&&q.lt.to)||'')).toLowerCase().includes(pqv.toLowerCase()))?`<div class="qi"><div class="qm"><span class="bd ${q.type||'q'}">${{q:'عرض',p:'فاتورة',d:'تسليم',r:'استلام',l:'خطاب'}[q.type||'q']}</span><b>${esc(dispName(q))} <span>· ${esc(q.no)}</span><em class="wh" data-wb="${esc(q.by||'')}" data-we="${esc(q.ed||'')}"></em></b></div><div class="qs">${summary(q)} · ${esc(q.date)}</div>
- <div class="qa"><button class="g" data-open="${i}">تعديل</button><button class="g" data-prn="${i}">طباعة</button><button class="g" data-cp="${i}">نسخ لشركة أخرى</button><button class="g" data-rm="${i}">حذف</button></div></div>`:'').join(''):'<span style="color:var(--mut)">لا توجد عروض محفوظة بعد — أي عرض تكتب فيه يُحفظ هنا تلقائيًا.</span>');fillWho();
+ const nArch=l.filter(q=>q.done).length;
+ const card=(q,i)=>`<div class="qi">${selMode?`<input type="checkbox" class="sc" data-sel="${esc(q.id)}" ${SEL.has(q.id)?'checked':''} style="width:20px;height:20px;float:inline-start;margin-inline-end:8px">`:''}<div class="qm"><span class="bd ${q.type||'q'}">${{q:'عرض',p:'فاتورة',d:'تسليم',r:'استلام',l:'خطاب'}[q.type||'q']}</span><b>${esc(dispName(q))} <span>· ${esc(q.no)}</span><em class="wh" data-wb="${esc(q.by||'')}" data-we="${esc(q.ed||'')}"></em></b></div><div class="qs">${summary(q)} · ${esc(q.date)}${q.done?' · ✔ انتهى '+new Date(q.doneTs||0).toLocaleDateString('ar-EG'):''}</div>
+ <div class="qa"><button class="g" data-open="${i}">تعديل</button><button class="g" data-prn="${i}">طباعة</button><button class="g" data-cp="${i}">نسخ لشركة أخرى</button>${q.done?`<button class="g" data-undo="${i}">↩ إرجاع</button>`:`<button class="g" data-done="${i}">✔ تم الانتهاء</button>`}<button class="g" data-rm="${i}">حذف</button></div></div>`;
+ const rowsH=l.map((q,i)=>vis(q)?card(q,i):'').join('');
+ p.innerHTML='<div class="dbh"><b>عروضي وفواتيري</b><span style="display:flex;gap:6px"><button class="g" id="selm">'+(selMode?'إلغاء التحديد':'☑ تحديد')+'</button><button class="g" id="pnx">إغلاق ✕</button></span></div>'+tabs(nArch)+(rowsH||'<span style="color:var(--mut)">'+(arch?'الأرشيف فارغ — اضغط "✔ تم الانتهاء" على أي مستند لينتقل هنا.':l.length?'لا توجد نتائج.':'لا توجد عروض محفوظة بعد — أي عرض تكتب فيه يُحفظ هنا تلقائيًا.')+'</span>')+(selMode?`<div class="selbar" style="position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:10px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center"><button class="g" id="sall">تحديد الكل</button><span id="selc" style="font-size:12px;color:var(--mut)"></span><button id="bprn">🖨 طباعة / PDF مجمّع</button><button class="g" id="bfin">${arch?'↩ إرجاع المحدد':'✔ تم الانتهاء للمحدد'}</button></div>`:'');
+ fillWho();updSel();
+}
+function updSel(){const c=$('#selc');if(c)c.textContent='المحدد: '+SEL.size}
+const finish=(ids,v)=>{const l=ls.get(L,[]);l.forEach(q=>{if(ids.has(q.id)){q.done=v||undefined;q.doneTs=v?Date.now():undefined;q.ts=Date.now();if(q.id===S.id){S.done=q.done;S.doneTs=q.doneTs;S.ts=q.ts;ls.set(K,S)}qpush(q)}});ls.set(L,l)};
+/* ===== طباعة / حفظ PDF مجمّع ===== */
+function bpAsk(){
+ if(!SEL.size){alert('حدّد مستندًا واحدًا على الأقل');return}
+ document.body.insertAdjacentHTML('beforeend','<div id="cpm" style="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99;display:flex;align-items:center;justify-content:center;padding:16px"><div class="wbox" style="max-width:380px;width:100%;text-align:center"><b>طباعة '+SEL.size+' مستند دفعة واحدة</b><div class="wbt" style="margin:12px 0"><button id="bpl">طباعة على ورق الشركة</button><button class="g" id="bpp">حفظ PDF (كل المستندات في ملف واحد)</button></div><button class="g" id="cpx" style="width:100%">إلغاء</button></div></div>');
+ $('#cpx').onclick=()=>$('#cpm').remove();
+ $('#bpl').onclick=()=>{$('#cpm').remove();batchPrint(true)};
+ $('#bpp').onclick=()=>{$('#cpm').remove();batchPrint(false)};
+}
+function batchPrint(lh){
+ save();const l=ls.get(L,[]),docs=l.filter(q=>SEL.has(q.id));if(!docs.length)return;
+ const orig=S,box=document.createElement('div');box.id='bp';
+ docs.forEach(d=>{
+  load(JSON.parse(JSON.stringify(d)));pfOn();
+  $$('.paper input,.paper textarea,.paper select').forEach(i=>{if(i.tagName==='TEXTAREA')i.textContent=i.value;else if(i.tagName==='SELECT'){[...i.options].forEach((o,k)=>o.toggleAttribute('selected',k===i.selectedIndex))}else i.setAttribute('value',i.value)});
+  const c=$('.paper').cloneNode(true);pfOff();
+  c.querySelectorAll('.pf').forEach(x=>x.className='pfb');c.querySelectorAll('[id]').forEach(x=>x.removeAttribute('id'));
+  const w=document.createElement('div');w.className='bpg';w.appendChild(c);box.appendChild(w);
+ });
+ load(orig);
+ document.body.appendChild(box);document.body.classList.add('bp');
+ const done=()=>{document.body.classList.remove('bp');box.remove();window.removeEventListener('afterprint',done)};
+ window.addEventListener('afterprint',done);
+ $('#panel').classList.remove('on');
+ setTimeout(()=>$(lh?'#prl':'#prt').click(),120);
 }
 
 /* ===== نسخ مستند إلى شركة أخرى ببيانات الشركة الأخرى ===== */
@@ -696,6 +732,13 @@ $('#lst').onclick=()=>{list();$('#panel').classList.toggle('on')};
 $('#panel').addEventListener('click',e=>{
  if(e.target.id==='pnx'){$('#panel').classList.remove('on');return}
  const l=ls.get(L,[]),o=e.target.dataset.open,r=e.target.dataset.rm,cd=e.target.dataset.cd,pn=e.target.dataset.prn;
+ const t0=e.target,ids=()=>new Set([t0.dataset.done??t0.dataset.undo].map(i=>l[+i].id));
+ if(t0.id==='selm'){selMode=!selMode;SEL.clear();list();return}
+ if(t0.id==='sall'){const v=l.filter(vis);const all=v.every(q=>SEL.has(q.id));v.forEach(q=>all?SEL.delete(q.id):SEL.add(q.id));list();return}
+ if(t0.dataset.sel!=null){t0.checked?SEL.add(t0.dataset.sel):SEL.delete(t0.dataset.sel);updSel();return}
+ if(t0.id==='bprn'){bpAsk();return}
+ if(t0.id==='bfin'){if(!SEL.size){alert('حدّد مستندًا واحدًا على الأقل');return}finish(new Set(SEL),flt!=='arch');SEL.clear();list();return}
+ if(t0.dataset.done!=null||t0.dataset.undo!=null){finish(ids(),t0.dataset.done!=null);list();return}
  if(e.target.dataset.cp!=null){copyAsk(l[+e.target.dataset.cp]);return}
  if(pn!=null){save();load(l[+pn]);ls.set(K,S);$('#panel').classList.remove('on');scrollTo(0,0);$('#pm').hidden=false;return}
  if(e.target.dataset.flt){flt=e.target.dataset.flt;list();return}
